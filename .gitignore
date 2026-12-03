@@ -1,7 +1,9 @@
-   .env
-   bin/
-   obj/
-   *.png
-   test-results/
-   screenshots/
-   reports/
+@"
+.env
+bin/
+obj/
+*.png
+test-results/
+screenshots/
+reports/
+"@ | Out-File -FilePath .gitignore -Encoding utf8
