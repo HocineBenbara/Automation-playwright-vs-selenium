@@ -1,62 +1,29 @@
 using Microsoft.Playwright;
-using NUnit.Framework;
-using System.IO;
-using System.Threading.Tasks;
+using ERA.D365.Tests.Playwright.Helpers;
 using ERA.D365.Tests.Playwright.Pages;
-using DotNetEnv;
-
-namespace ERA.D365.Tests.Playwright.Tests
+namespace ERA.D365.Tests.Playwright.Tests;
+[TestFixture, Category("Business")]
+public class SalesOrderTests : BaseTest
 {
-    [TestFixture]
-    public class SalesOrderTests : BaseTest
+    [Test] public async Task TC007_To_TC009_Create_Release_Sales_Order()
     {
-        private RoleCenterPage _roleCenter;
-        private SalesOrderPage _salesOrderPage;
-
-        [SetUp]
-        public void SetUp()
-        {
-            _roleCenter = new RoleCenterPage(Page);
-            _salesOrderPage = new SalesOrderPage(Page);
-        }
-
-        [Test]
-        public async Task TC007_To_TC010_Create_Release_Sales_Order()
-        {
-            await NavigateAndLogin();
-            await _roleCenter.NavigateToAsync("Sales Orders");
-            
-            // TC007: Create Order
-            await _salesOrderPage.CreateOrderAsync("Adatum Corporation"); // Use existing demo customer
-            
-            // TC008: Add Line
-            await _salesOrderPage.AddLineAsync("1000", 5); // Item 1000, Qty 5
-            
-            await Page.ScreenshotAsync(new PageScreenshotOptions { 
-                Path = Path.Combine(ScreenshotsFolder, "tc008-add-line.png"), FullPage = true 
-            });
-
-            // TC009: Release
-            await _salesOrderPage.ReleaseOrderAsync();
-            
-            string status = await _salesOrderPage.GetStatusAsync();
-            
-            await Page.ScreenshotAsync(new PageScreenshotOptions { 
-                Path = Path.Combine(ScreenshotsFolder, "tc010-released-order.png"), FullPage = true 
-            });
-
-            // Assertion
-            Assert.That(status, Is.EqualTo("Released"), "Order status should be Released");
-        }
-
-        private async Task NavigateAndLogin()
-        {
-            string url = Env.GetString("D365_URL");
-            string user = Env.GetString("D365_USERNAME");
-            string pass = Env.GetString("D365_PASSWORD");
-            
-            await Page.GotoAsync(url, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle, Timeout = 30000 });
-            await new AzureADLoginPage(Page).LoginAsync(user, pass);
-        }
+        Api = await BusinessCentralApi.ConnectAsync();
+        var name = TestDataGenerator.CustomerName();
+        Assert.That(await Api.FindAsync("customers","displayName",name), Is.Empty);
+        Cleanup.Register(name, () => Api.DeleteOwnedAsync("customers","displayName",name));
+        await NavigateAndLogin();
+        var role = new RoleCenterPage(Page);
+        await role.NavigateToAsync("Customers");
+        await new CustomerPage(Page).CreateCustomerAsync(name,"Montreal");
+        await role.NavigateToAsync("Sales Orders");
+        var order = new SalesOrderPage(Page);
+        // Dedicated customer uniquely identifies this test's single order.
+        Cleanup.Register("Order for " + name, () => Api.DeleteOwnedAsync("salesOrders","customerName",name));
+        await order.CreateOrderAsync(name);
+        await order.AddLineAsync(BusinessCentralApi.Required("D365_ITEM_NO"),5);
+        await order.ReleaseOrderAsync();
+        await Expect(Page.GetByLabel("Status",new() { Exact=true })).ToHaveValueAsync("Released");
+        Assert.That(await Api.FindAsync("salesOrders","customerName",name), Has.Length.EqualTo(1));
+        await CaptureAsync("order-released");
     }
 }

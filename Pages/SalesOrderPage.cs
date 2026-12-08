@@ -14,14 +14,12 @@ namespace ERA.D365.Tests.Playwright.Pages
             await _page.GetByRole(AriaRole.Button, new() { Name = "New" }).ClickAsync();
             await _page.GetByLabel("Sell-to Customer Name").FillAsync(customerName);
             await _page.Keyboard.PressAsync("Tab"); // Trigger lookup
-            await _page.WaitForTimeoutAsync(1000);
         }
 
         public async Task AddLineAsync(string itemNo, int quantity)
         {
             await _page.GetByLabel("No.", new() { Exact = true }).First.FillAsync(itemNo);
             await _page.Keyboard.PressAsync("Tab");
-            await _page.WaitForTimeoutAsync(500);
             await _page.GetByLabel("Quantity").First.FillAsync(quantity.ToString());
             await _page.Keyboard.PressAsync("Tab");
         }
@@ -30,7 +28,6 @@ namespace ERA.D365.Tests.Playwright.Pages
         {
             await _page.GetByRole(AriaRole.Button, new() { Name = "Release" }).ClickAsync();
             await _page.GetByRole(AriaRole.Menuitem, new() { Name = "Release" }).ClickAsync();
-            await _page.WaitForTimeoutAsync(1000);
         }
 
         public async Task<string> GetStatusAsync()

@@ -13,15 +13,13 @@ namespace ERA.D365.Tests.Playwright.Pages
         public async Task NavigateToAsync(string featureName)
         {
             await _page.Keyboard.PressAsync("Alt+Q");
-            await _page.WaitForTimeoutAsync(500);
             
             var searchBox = _page.Locator("input[aria-label='Search, Tell Me'], input[placeholder='Search']");
             await searchBox.FillAsync(featureName);
-            await _page.WaitForTimeoutAsync(1000);
             
-            var firstResult = _page.Locator("div[role='menuitem'], li[role='menuitem']").First;
+            var firstResult = _page.GetByRole(AriaRole.Menuitem, new() { Name = featureName, Exact = true });
             await firstResult.ClickAsync();
-            await _page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            await _page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
         }
     }
 }

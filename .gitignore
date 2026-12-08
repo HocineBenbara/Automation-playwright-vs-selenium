@@ -1,16 +1,11 @@
-@"
 .env
+.env.*
+!.env.example
 bin/
 obj/
-*.png
-test-results/
-screenshots/
-reports/
-"@ | Out-File -FilePath .gitignore -Encoding utf8
+.vs/
+TestResults/
+artifacts/
+*.user
 
-# Playwright
-node_modules/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
-/playwright/.auth/
+Test_Results/

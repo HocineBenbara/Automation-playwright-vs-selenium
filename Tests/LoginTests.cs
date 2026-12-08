@@ -1,136 +1,73 @@
 using Microsoft.Playwright;
-using Microsoft.Playwright.NUnit;
 using NUnit.Framework;
-using System;
-using System.Diagnostics;
-using System.IO;
-using System.Threading.Tasks;
-using ERA.D365.Tests.Playwright.Pages;
-using DotNetEnv;
+using System.Text.RegularExpressions;
 
-namespace ERA.D365.Tests.Playwright.Tests
+namespace ERA.D365.Tests.Playwright.Tests;
+
+[TestFixture]
+[Category("Authentication")]
+public class LoginTests : BaseTest
 {
-    [TestFixture]
-    public class LoginTests : PageTest
+    private ILocator SearchButton => Page.GetByRole(
+        AriaRole.Button,
+        new()
+        {
+            NameRegex = new Regex(
+                "^(Search|Rechercher)$",
+                RegexOptions.IgnoreCase)
+        });
+
+    private ILocator AccountButton => Page.GetByRole(
+        AriaRole.Button,
+        new()
+        {
+            NameRegex = new Regex(
+                "Account manager|Responsable de compte",
+                RegexOptions.IgnoreCase)
+        });
+
+    private ILocator LogoutButton => Page.GetByText(
+        new Regex(
+            "^(Sign out|Se déconnecter)$",
+            RegexOptions.IgnoreCase));
+
+    [Test]
+    public async Task TC001_Login()
     {
-        private AzureADLoginPage _loginPage;
-        private TestReportGenerator _reportGenerator;
-        private Stopwatch _stopwatch;
-        
-        private readonly string _screenshotsFolder = Path.GetFullPath(
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\screenshots\"));
+        await NavigateAndLogin();
 
-        [SetUp]
-        public void SetUp()
-        {
-            Env.Load();
-            _loginPage = new AzureADLoginPage(Page);
-            _reportGenerator = new TestReportGenerator(_screenshotsFolder);
-            _stopwatch = Stopwatch.StartNew();
-            
-            if (!Directory.Exists(_screenshotsFolder))
-            {
-                Directory.CreateDirectory(_screenshotsFolder);
-            }
-            
-            foreach (string file in Directory.GetFiles(_screenshotsFolder, "*.png"))
-            {
-                File.Delete(file);
-            }
-        }
+        await Expect(SearchButton).ToBeVisibleAsync(
+            new() { Timeout = 60000 });
 
-        [TearDown]
-        public void TearDown()
-        {
-            _stopwatch.Stop();
-            string duration = $"{_stopwatch.Elapsed.TotalSeconds:F1}s";
-            
-            _reportGenerator.GenerateReport(
-                testName: "Test_AzureAD_Login_And_Logout_Flow",
-                isPassed: TestContext.CurrentContext.Result.Outcome.Status == NUnit.Framework.Interfaces.TestStatus.Passed,
-                duration: duration,
-                errorMessage: TestContext.CurrentContext.Result.Message
-            );
-        }
+        await Expect(AccountButton).ToBeVisibleAsync();
 
-        [Test]
-        public async Task Test_AzureAD_Login_And_Logout_Flow()
-        {
-            string username = Env.GetString("D365_USERNAME");
-            string password = Env.GetString("D365_PASSWORD");
-            string targetUrl = Env.GetString("D365_URL");
+        await CaptureAsync("login_success");
+    }
 
-            Assert.That(username, Is.Not.Null.And.Not.Empty, "D365_USERNAME is missing in .env");
-            Assert.That(password, Is.Not.Null.And.Not.Empty, "D365_PASSWORD is missing in .env");
+    [Test]
+    public async Task TC002_Logout()
+    {
+        await NavigateAndLogin();
 
-            try
-            {
-                // STEP 1: Login
-                await Page.GotoAsync(targetUrl, new PageGotoOptions
-                {
-                    WaitUntil = WaitUntilState.NetworkIdle,
-                    Timeout = 30000
-                });
+        await Expect(AccountButton).ToBeVisibleAsync(
+            new() { Timeout = 60000 });
 
-                await _loginPage.LoginAsync(username, password);
+        await AccountButton.ClickAsync();
 
-                bool isLoggedIn = _loginPage.IsLoggedIn();
-                Assert.That(isLoggedIn, Is.True, "User should be successfully logged into D365");
-                
-                await Page.WaitForURLAsync("**/*businesscentral.dynamics.com/**", new() { Timeout = 10000 });
-                await Page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-                await Page.WaitForTimeoutAsync(2000);
-                
-                await Page.ScreenshotAsync(new PageScreenshotOptions 
-                { 
-                    Path = Path.Combine(_screenshotsFolder, "01-login-success.png"), 
-                    FullPage = true 
-                });
+        await Expect(LogoutButton).ToBeVisibleAsync(
+            new() { Timeout = 15000 });
 
-                Console.WriteLine("Login screenshot captured - Dashboard fully loaded");
+        await CaptureAsync("before_logout");
 
-                // STEP 2: Logout - Force complete session destruction
-                // 2a. Trigger logout URL
-                await Page.GotoAsync("https://businesscentral.dynamics.com/?logout=true", new PageGotoOptions
-                {
-                    WaitUntil = WaitUntilState.Load, 
-                    Timeout = 15000
-                });
-                await Page.WaitForTimeoutAsync(2000);
-                
-                // 2b. Clear all cookies to destroy session
-                await Context.ClearCookiesAsync();
-                
-                // 2c. Navigate back to D365 - this should force Azure AD login page
-                await Page.GotoAsync(targetUrl, new PageGotoOptions
-                {
-                    WaitUntil = WaitUntilState.Load,
-                    Timeout = 15000
-                });
-                
-                // 2d. Wait for Azure AD login page to appear (field #i0116)
-                await Page.WaitForSelectorAsync("#i0116", new() { Timeout = 10000 });
-                await Page.WaitForTimeoutAsync(1500);
-                
-                // 2e. Capture screenshot of the login page
-                await Page.ScreenshotAsync(new PageScreenshotOptions 
-                { 
-                    Path = Path.Combine(_screenshotsFolder, "02-logout-success.png"), 
-                    FullPage = true 
-                });
+        await LogoutButton.ClickAsync();
 
-                Console.WriteLine("Logout screenshot captured - Login page visible");
-                Console.WriteLine($"Current URL: {Page.Url}");
-            }
-            catch (System.Exception) 
-            {
-                await Page.ScreenshotAsync(new PageScreenshotOptions 
-                { 
-                    Path = Path.Combine(_screenshotsFolder, "99-test-failed-debug.png"), 
-                    FullPage = true 
-                });
-                throw; 
-            }
-        }
+        await Expect(Page).ToHaveURLAsync(
+            new Regex(
+                @"^https://login\.(microsoftonline|windows)\.com/"),
+            new() { Timeout = 60000 });
+
+        await Expect(AccountButton).Not.ToBeVisibleAsync();
+
+        await CaptureAsync("logout_success");
     }
 }

@@ -40,14 +40,14 @@ namespace ERA.D365.Tests.Playwright.Pages
             // 4. Handle the optional "Stay signed in?" prompt
             try
             {
-                await StaySignedInButton.WaitForAsync(new() 
+                await _page.GetByText("Stay signed in?", new() { Exact = true }).WaitForAsync(new() 
                 { 
                     State = WaitForSelectorState.Visible,
                     Timeout = 3000
                 });
                 await StaySignedInButton.ClickAsync();
             }
-            catch (TimeoutException)
+            catch (System.TimeoutException)
             {
                 // Prompt did not appear, which is expected behavior
             }
